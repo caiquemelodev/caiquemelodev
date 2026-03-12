@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Demo - Sistema de Cotações</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        /* ========================================================
+           CSS Customizado — mantido para identidade visual do
+           sistema de cotações (Bootstrap não cobre nativamente)
+        ======================================================== */
+
+        body {
+            background-color: #f4f6f9;
+        }
+
+        /* --- Status badges por variação de status --- */
+        .cotacao-status-badge {
+            font-size: 0.75rem;
+            padding: 4px 10px;
+        }
+        .cotacao-status-novo            { background-color: #17a2b8; color: #fff; }
+        .cotacao-status-em-negociacao   { background-color: #ffc107; color: #212529; }
+        .cotacao-status-respondida      { background-color: #6c757d; color: #fff; }
+        .cotacao-status-confirmada      { background-color: #28a745; color: #fff; }
+        .cotacao-status-encerrada       { background-color: #343a40; color: #fff; }
+        .cotacao-status-perdida         { background-color: #dc3545; color: #fff; }
+
+        /* --- Ícones da linha de cotação --- */
+        .cotacao-icones {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .cotacao-icone-seta {
+            cursor: pointer;
+            transition: transform 0.2s;
+            color: #6c757d;
+        }
+        .cotacao-icone-seta.expandido {
+            transform: rotate(90deg);
+        }
+        .cotacao-icone-numero {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: #e9ecef;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.75rem;
+            font-weight: bold;
+            color: #495057;
+        }
+
+        /* --- Linha expandida com borda azul lateral --- */
+        .cotacao-detalhes-expandido {
+            border-left: 4px solid #007bff;
+        }
+        .cotacao-detalhes-content {
+            padding: 1rem;
+            animation: slideDown 0.3s ease;
+        }
+
+        /* --- Badge de cotação não visualizada --- */
+        .cotacao-visualizada-badge {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: #28a745;
+            display: inline-block;
+            margin-right: 4px;
+        }
+
+        /* --- Cards informativos do modal com gradientes --- */
+        .modal-info-card {
+            border-radius: 8px;
+            padding: 1rem;
+        }
+        .modal-info-card-azul {
+            background: linear-gradient(135deg, #007bff, #0056b3);
+            color: #fff;
+        }
+        .modal-info-card-amarelo {
+            background: linear-gradient(135deg, #ffc107, #e0a800);
+            color: #212529;
+        }
+
+        /* --- Wrapper do input de preço com pseudo-elemento R$ --- */
+        .modal-preco-input-wrapper {
+            position: relative;
+        }
+        .modal-preco-input-wrapper::before {
+            content: 'R$';
+            position: absolute;
+            left: 8px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-weight: bold;
+            color: #495057;
+            z-index: 4;
+            pointer-events: none;
+        }
+        .modal-preco-input {
+            padding-left: 30px;
+            min-width: 90px;
+        }
+
+        /* --- Controles de preço (incrementar/decrementar) --- */
+        .modal-preco-controles {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .modal-preco-controles .btn {
+            width: 28px;
+            height: 28px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+        }
+
+        /* --- Botão Replicar dentro do modal --- */
+        .modal-btn-replicar {
+            background: linear-gradient(135deg, #17a2b8, #117a8b);
+            color: #fff;
+            border: none;
+            border-radius: 4px;
+            padding: 4px 10px;
+            font-size: 0.8rem;
+            cursor: pointer;
+            transition: opacity 0.2s;
+            white-space: nowrap;
+        }
+        .modal-btn-replicar:hover {
+            opacity: 0.85;
+        }
+
+        /* --- Animações --- */
+        @keyframes slideDown {
+            from { opacity: 0; transform: translateY(-10px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes slideUp {
+            from { opacity: 1; transform: translateY(0); }
+            to   { opacity: 0; transform: translateY(-10px); }
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to   { opacity: 1; }
+        }
+
+        /* --- Tabela de cotações — alinhamento vertical --- */
+        .cotacao-table th,
+        .cotacao-table td {
+            vertical-align: middle;
+        }
+
+        /* --- Cabeçalho da seção principal com borda azul inferior --- */
+        .cotacao-header {
+            border-bottom: 3px solid #007bff;
+        }
+
+        /* --- Tabs customizadas --- */
+        .cotacao-tabs {
+            display: flex;
+            border-bottom: 2px solid #dee2e6;
+        }
+        .cotacao-tab {
+            padding: 10px 20px;
+            cursor: pointer;
+            border-bottom: 3px solid transparent;
+            margin-bottom: -2px;
+            font-weight: 500;
+            color: #6c757d;
+            transition: color 0.2s, border-color 0.2s;
+            user-select: none;
+        }
+        .cotacao-tab.ativo {
+            color: #007bff;
+            border-bottom-color: #007bff;
+        }
+        .cotacao-tab:hover {
+            color: #007bff;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container-fluid py-4">
+
+    <!-- ======================== HEADER ======================== -->
+    <div class="card shadow-sm mb-4 cotacao-header">
+        <div class="card-body d-flex align-items-center justify-content-between py-3">
+            <div class="d-flex align-items-center">
+                <i class="fas fa-file-invoice fa-2x text-primary mr-3"></i>
+                <div>
+                    <h5 class="mb-0 font-weight-bold">Sistema de Cotações</h5>
+                    <small class="text-muted">Gestão de cotações de fornecedores</small>
+                </div>
+            </div>
+            <div class="d-flex align-items-center">
+                <span class="badge badge-pill badge-primary mr-2">DEMO</span>
+                <span id="relogioTimer" class="text-muted small font-weight-bold"></span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================== CONTROLES ======================== -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-body py-2">
+            <div class="d-flex align-items-center flex-wrap">
+                <button class="btn btn-success btn-sm mr-2" onclick="carregarDadosExemplo()">
+                    <i class="fas fa-sync-alt mr-1"></i> Carregar Dados
+                </button>
+                <button class="btn btn-outline-secondary btn-sm mr-2" onclick="popularTabelaCotacoes()">
+                    <i class="fas fa-table mr-1"></i> Atualizar Tabela
+                </button>
+                <button class="btn btn-primary btn-sm"
+                        data-toggle="collapse"
+                        data-target="#cotacaoFiltros"
+                        aria-expanded="false"
+                        aria-controls="cotacaoFiltros">
+                    <i class="fas fa-search mr-1"></i> Buscar / Filtros
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================== FILTROS (COLLAPSE) ======================== -->
+    <div class="collapse mb-4" id="cotacaoFiltros">
+        <div class="card shadow-sm">
+            <div class="card-header bg-light">
+                <strong><i class="fas fa-filter mr-2"></i>Filtros de Pesquisa</strong>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label class="small font-weight-bold text-muted text-uppercase">Número da Cotação</label>
+                        <input type="text" class="form-control form-control-sm" id="filtroCotacao" placeholder="Ex: COT-001">
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="small font-weight-bold text-muted text-uppercase">Empresa</label>
+                        <input type="text" class="form-control form-control-sm" id="filtroEmpresa" placeholder="Nome da empresa">
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="small font-weight-bold text-muted text-uppercase">Data Início</label>
+                        <input type="date" class="form-control form-control-sm" id="filtroDataInicio">
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="small font-weight-bold text-muted text-uppercase">Data Fim</label>
+                        <input type="date" class="form-control form-control-sm" id="filtroDataFim">
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-12 mb-2">
+                        <label class="small font-weight-bold text-muted text-uppercase">Status</label>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="statusNovo" checked>
+                            <label class="form-check-label" for="statusNovo">Novo</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="statusNegociacao" checked>
+                            <label class="form-check-label" for="statusNegociacao">Em Negociação</label>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="statusRespondida" checked>
+                            <label class="form-check-label" for="statusRespondida">Respondida</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="statusConfirmada" checked>
+                            <label class="form-check-label" for="statusConfirmada">Confirmada</label>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="statusEncerrada">
+                            <label class="form-check-label" for="statusEncerrada">Encerrada</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="statusPerdida">
+                            <label class="form-check-label" for="statusPerdida">Perdida</label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-3">
+                    <button class="btn btn-primary btn-sm mr-2" onclick="aplicarFiltros()">
+                        <i class="fas fa-search mr-1"></i> Aplicar Filtros
+                    </button>
+                    <button class="btn btn-outline-secondary btn-sm" onclick="limparFiltros()">
+                        <i class="fas fa-times mr-1"></i> Limpar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================== CONTEÚDO PRINCIPAL ======================== -->
+    <div class="card shadow-sm">
+        <!-- Tabs -->
+        <div class="card-header bg-white p-0">
+            <div class="cotacao-tabs px-3">
+                <div class="cotacao-tab ativo" onclick="mudarTab(this, 'todas')">Todas</div>
+                <div class="cotacao-tab" onclick="mudarTab(this, 'novas')">Novas</div>
+                <div class="cotacao-tab" onclick="mudarTab(this, 'em-negociacao')">Em Negociação</div>
+                <div class="cotacao-tab" onclick="mudarTab(this, 'respondidas')">Respondidas</div>
+            </div>
+        </div>
+
+        <div class="card-body p-3">
+            <!-- Contador de resultados -->
+            <div class="alert alert-light border mb-3" id="cotacaoInfo">
+                <p class="text-muted small mb-0">
+                    <i class="fas fa-info-circle mr-1"></i> Clique em <strong>Carregar Dados</strong> para visualizar as cotações.
+                </p>
+            </div>
+
+            <!-- Tabela de cotações -->
+            <div class="table-responsive">
+                <table class="table table-hover table-sm cotacao-table" id="tabelaCotacoes">
+                    <thead class="thead-light">
+                        <tr>
+                            <th style="width: 40px;"></th>
+                            <th>Cotação</th>
+                            <th>Empresa</th>
+                            <th>Data</th>
+                            <th>Validade</th>
+                            <th>Itens</th>
+                            <th>Status</th>
+                            <th>Valor Total</th>
+                            <th>Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cotacaoTbody">
+                        <tr>
+                            <td colspan="9" class="text-center text-muted py-4">
+                                <i class="fas fa-inbox fa-2x mb-2 d-block"></i>
+                                Clique em "Carregar Dados" para visualizar as cotações
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+</div><!-- /container-fluid -->
+
+
+<!-- ====================== MODAL DE COTAÇÃO (Bootstrap nativo) ====================== -->
+<div class="modal fade" id="modalCotacao" tabindex="-1" role="dialog" aria-labelledby="modalCotacaoLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl" role="document">
+        <div class="modal-content">
+
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="modalCotacaoLabel">
+                    <i class="fas fa-file-invoice mr-2"></i>
+                    <span id="modalTitulo">Detalhes da Cotação</span>
+                </h5>
+                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Fechar">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+
+            <div class="modal-body">
+
+                <!-- Cards de informação com gradientes customizados -->
+                <div class="row mb-4">
+                    <div class="col-md-6 mb-3">
+                        <div class="modal-info-card modal-info-card-azul">
+                            <div class="d-flex align-items-center mb-2">
+                                <i class="fas fa-building fa-lg mr-2"></i>
+                                <strong>Informações da Cotação</strong>
+                            </div>
+                            <div class="d-flex justify-content-between mb-1">
+                                <small>Número:</small>
+                                <strong id="modalNumero">-</strong>
+                            </div>
+                            <div class="d-flex justify-content-between mb-1">
+                                <small>Empresa:</small>
+                                <strong id="modalEmpresa">-</strong>
+                            </div>
+                            <div class="d-flex justify-content-between">
+                                <small>Validade:</small>
+                                <strong id="modalValidade">-</strong>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <div class="modal-info-card modal-info-card-amarelo">
+                            <div class="d-flex align-items-center mb-2">
+                                <i class="fas fa-clock fa-lg mr-2"></i>
+                                <strong>Prazo e Condições</strong>
+                            </div>
+                            <div class="d-flex justify-content-between mb-1">
+                                <small>Data de Abertura:</small>
+                                <strong id="modalData">-</strong>
+                            </div>
+                            <div class="d-flex justify-content-between mb-1">
+                                <small>Status:</small>
+                                <strong id="modalStatus">-</strong>
+                            </div>
+                            <div class="d-flex justify-content-between">
+                                <small>Total de Itens:</small>
+                                <strong id="modalTotalItens">-</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tabela de itens -->
+                <h6 class="font-weight-bold mb-3">
+                    <i class="fas fa-list mr-2 text-primary"></i>Itens da Cotação
+                </h6>
+                <div class="table-responsive">
+                    <table class="table table-hover table-sm table-bordered" id="modalTabelaItens">
+                        <thead class="thead-light">
+                            <tr>
+                                <th>#</th>
+                                <th>Produto</th>
+                                <th>Qtd</th>
+                                <th>Unidade</th>
+                                <th>Preço Unit.</th>
+                                <th>Total</th>
+                                <th>Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="modalItensBody"></tbody>
+                    </table>
+                </div>
+
+                <!-- Observações -->
+                <div class="mt-3">
+                    <label class="small font-weight-bold text-muted text-uppercase">Observações</label>
+                    <textarea class="form-control" id="modalObservacoes" rows="3"
+                              placeholder="Adicione observações sobre esta cotação..."></textarea>
+                </div>
+
+            </div><!-- /modal-body -->
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" onclick="salvarRascunho()">
+                    <i class="fas fa-save mr-1"></i> Salvar Rascunho
+                </button>
+                <button type="button" class="btn btn-success" onclick="enviarResposta()">
+                    <i class="fas fa-paper-plane mr-1"></i> Enviar Resposta
+                </button>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+
+<script src="https://cdn.jsdelivr.net/npm/jquery@3.6.0/dist/jquery.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    /* ===================================================================
+       Dados de exemplo
+    =================================================================== */
+    const dadosExemplo = [
+        {
+            id: 1,
+            numero: 'COT-2024-001',
+            empresa: 'Fornecedor Alpha Ltda',
+            data: '2024-01-15',
+            validade: '2024-01-30',
+            status: 'Novo',
+            visualizada: false,
+            itens: [
+                { id: 1, produto: 'Parafuso M8 x 30',  qtd: 500,  unidade: 'PC', preco: 0.45 },
+                { id: 2, produto: 'Porca M8',           qtd: 500,  unidade: 'PC', preco: 0.30 },
+                { id: 3, produto: 'Arruela M8',         qtd: 1000, unidade: 'PC', preco: 0.15 }
+            ]
+        },
+        {
+            id: 2,
+            numero: 'COT-2024-002',
+            empresa: 'Distribuidora Beta S/A',
+            data: '2024-01-14',
+            validade: '2024-01-28',
+            status: 'Em Negociação',
+            visualizada: true,
+            itens: [
+                { id: 1, produto: 'Cabo Elétrico 2.5mm', qtd: 100, unidade: 'MT', preco: 3.50 },
+                { id: 2, produto: 'Disjuntor 20A',        qtd: 10,  unidade: 'PC', preco: 25.00 }
+            ]
+        },
+        {
+            id: 3,
+            numero: 'COT-2024-003',
+            empresa: 'Comercial Gamma',
+            data: '2024-01-13',
+            validade: '2024-01-27',
+            status: 'Respondida',
+            visualizada: true,
+            itens: [
+                { id: 1, produto: 'Tinta Látex Branca 18L', qtd: 5,  unidade: 'LT', preco: 180.00 },
+                { id: 2, produto: 'Rolo de Pintura',         qtd: 10, unidade: 'PC', preco: 12.00 },
+                { id: 3, produto: 'Bandeja para Pintura',    qtd: 5,  unidade: 'PC', preco: 8.00 }
+            ]
+        },
+        {
+            id: 4,
+            numero: 'COT-2024-004',
+            empresa: 'Industria Delta',
+            data: '2024-01-12',
+            validade: '2024-01-26',
+            status: 'Confirmada',
+            visualizada: true,
+            itens: [
+                { id: 1, produto: 'Perfil L 50x50x5',       qtd: 50, unidade: 'MT', preco: 35.00 },
+                { id: 2, produto: 'Chapa 1000x2000x3mm',    qtd: 10, unidade: 'PC', preco: 120.00 }
+            ]
+        },
+        {
+            id: 5,
+            numero: 'COT-2024-005',
+            empresa: 'Fornecedor Epsilon',
+            data: '2024-01-10',
+            validade: '2024-01-20',
+            status: 'Encerrada',
+            visualizada: true,
+            itens: [
+                { id: 1, produto: 'Luva PVC 3/4"', qtd: 20, unidade: 'PC', preco: 5.50 }
+            ]
+        },
+        {
+            id: 6,
+            numero: 'COT-2024-006',
+            empresa: 'Suprimentos Zeta',
+            data: '2024-01-08',
+            validade: '2024-01-18',
+            status: 'Perdida',
+            visualizada: true,
+            itens: [
+                { id: 1, produto: 'Papel A4 Resma', qtd: 20, unidade: 'RS', preco: 28.00 },
+                { id: 2, produto: 'Caneta Azul',    qtd: 50, unidade: 'PC', preco: 2.50 }
+            ]
+        }
+    ];
+
+    let cotacoesFiltradas = [];
+    let tabAtual = 'todas';
+
+    /* ===================================================================
+       Timer — relógio em tempo real
+    =================================================================== */
+    function atualizarRelogio() {
+        var agora   = new Date();
+        var hours   = String(agora.getHours()).padStart(2, '0');
+        var minutes = String(agora.getMinutes()).padStart(2, '0');
+        var seconds = String(agora.getSeconds()).padStart(2, '0');
+        document.getElementById('relogioTimer').textContent = hours + ':' + minutes + ':' + seconds;
+    }
+    setInterval(atualizarRelogio, 1000);
+    atualizarRelogio();
+
+    /* ===================================================================
+       Helpers
+    =================================================================== */
+    function getStatusClass(status) {
+        var map = {
+            'Novo':           'cotacao-status-novo',
+            'Em Negociação':  'cotacao-status-em-negociacao',
+            'Respondida':     'cotacao-status-respondida',
+            'Confirmada':     'cotacao-status-confirmada',
+            'Encerrada':      'cotacao-status-encerrada',
+            'Perdida':        'cotacao-status-perdida'
+        };
+        return map[status] || '';
+    }
+
+    function calcularTotal(itens) {
+        return itens.reduce(function(sum, item) { return sum + item.qtd * item.preco; }, 0);
+    }
+
+    function formatarMoeda(valor) {
+        return valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    }
+
+    function formatarData(dataStr) {
+        if (!dataStr) return '-';
+        var parts = dataStr.split('-');
+        return parts[2] + '/' + parts[1] + '/' + parts[0];
+    }
+
+    /* ===================================================================
+       Carregar dados de exemplo
+    =================================================================== */
+    function carregarDadosExemplo() {
+        cotacoesFiltradas = dadosExemplo.slice();
+        popularTabelaCotacoes();
+    }
+
+    /* ===================================================================
+       Popular tabela de cotações
+    =================================================================== */
+    function popularTabelaCotacoes() {
+        var tbody = document.getElementById('cotacaoTbody');
+        var info  = document.getElementById('cotacaoInfo');
+
+        var dados = cotacoesFiltradas;
+        if (tabAtual !== 'todas') {
+            var mapaTab = { 'novas': 'Novo', 'em-negociacao': 'Em Negociação', 'respondidas': 'Respondida' };
+            var statusFiltro = mapaTab[tabAtual];
+            if (statusFiltro) {
+                dados = dados.filter(function(c) { return c.status === statusFiltro; });
+            }
+        }
+
+        info.innerHTML = '<p class="text-muted small mb-0"><i class="fas fa-info-circle mr-1"></i> Exibindo <strong>' + dados.length + '</strong> cotação(ões)</p>';
+
+        if (dados.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4"><i class="fas fa-inbox fa-2x mb-2 d-block"></i>Nenhuma cotação encontrada</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = '';
+        dados.forEach(function(cotacao) {
+            var total = calcularTotal(cotacao.itens);
+
+            /* Linha principal */
+            var tr = document.createElement('tr');
+            tr.id = 'cotacao-row-' + cotacao.id;
+            tr.innerHTML =
+                '<td>' +
+                    '<div class="cotacao-icones">' +
+                        '<span class="cotacao-icone-seta" id="seta-' + cotacao.id + '" onclick="toggleDetalhes(' + cotacao.id + ')">' +
+                            '<i class="fas fa-chevron-right fa-sm"></i>' +
+                        '</span>' +
+                    '</div>' +
+                '</td>' +
+                '<td>' +
+                    '<div class="d-flex align-items-center">' +
+                        (!cotacao.visualizada ? '<span class="cotacao-visualizada-badge"></span>' : '') +
+                        '<span class="font-weight-bold">' + cotacao.numero + '</span>' +
+                    '</div>' +
+                '</td>' +
+                '<td>' + cotacao.empresa + '</td>' +
+                '<td>' + formatarData(cotacao.data) + '</td>' +
+                '<td>' + formatarData(cotacao.validade) + '</td>' +
+                '<td><span class="cotacao-icone-numero">' + cotacao.itens.length + '</span></td>' +
+                '<td><span class="badge badge-pill cotacao-status-badge ' + getStatusClass(cotacao.status) + '">' + cotacao.status + '</span></td>' +
+                '<td class="font-weight-bold">' + formatarMoeda(total) + '</td>' +
+                '<td>' +
+                    '<button class="btn btn-primary btn-sm" onclick="abrirModal(' + cotacao.id + ')">' +
+                        '<i class="fas fa-eye mr-1"></i> Ver' +
+                    '</button>' +
+                '</td>';
+            tbody.appendChild(tr);
+
+            /* Linha de detalhes expandida (oculta por padrão) */
+            var trDetalhe = document.createElement('tr');
+            trDetalhe.id = 'cotacao-detalhe-' + cotacao.id;
+            trDetalhe.className = 'd-none cotacao-detalhes-expandido';
+
+            var itensHtml = cotacao.itens.map(function(item) {
+                return '<tr>' +
+                    '<td>' + item.produto + '</td>' +
+                    '<td>' + item.qtd + '</td>' +
+                    '<td>' + item.unidade + '</td>' +
+                    '<td>' + formatarMoeda(item.preco) + '</td>' +
+                    '<td>' + formatarMoeda(item.qtd * item.preco) + '</td>' +
+                '</tr>';
+            }).join('');
+
+            trDetalhe.innerHTML =
+                '<td colspan="9" class="p-0">' +
+                    '<div class="cotacao-detalhes-content bg-light">' +
+                        '<div class="row">' +
+                            '<div class="col-md-8">' +
+                                '<h6 class="font-weight-bold mb-2"><i class="fas fa-list mr-2 text-primary"></i>Itens da Cotação</h6>' +
+                                '<table class="table table-sm table-bordered mb-0">' +
+                                    '<thead class="thead-light">' +
+                                        '<tr><th>Produto</th><th>Qtd</th><th>Unidade</th><th>Preço Unit.</th><th>Total</th></tr>' +
+                                    '</thead>' +
+                                    '<tbody>' + itensHtml + '</tbody>' +
+                                '</table>' +
+                            '</div>' +
+                            '<div class="col-md-4">' +
+                                '<h6 class="font-weight-bold mb-2"><i class="fas fa-info-circle mr-2 text-primary"></i>Resumo</h6>' +
+                                '<div class="card border-0 bg-white shadow-sm p-3">' +
+                                    '<div class="d-flex justify-content-between mb-2">' +
+                                        '<span class="text-muted small">Empresa:</span>' +
+                                        '<span class="font-weight-bold small">' + cotacao.empresa + '</span>' +
+                                    '</div>' +
+                                    '<div class="d-flex justify-content-between mb-2">' +
+                                        '<span class="text-muted small">Status:</span>' +
+                                        '<span class="badge badge-pill cotacao-status-badge ' + getStatusClass(cotacao.status) + '">' + cotacao.status + '</span>' +
+                                    '</div>' +
+                                    '<div class="d-flex justify-content-between">' +
+                                        '<span class="text-muted small">Total Geral:</span>' +
+                                        '<span class="font-weight-bold text-success">' + formatarMoeda(total) + '</span>' +
+                                    '</div>' +
+                                '</div>' +
+                            '</div>' +
+                        '</div>' +
+                    '</div>' +
+                '</td>';
+            tbody.appendChild(trDetalhe);
+        });
+    }
+
+    /* ===================================================================
+       Toggle detalhes da linha
+    =================================================================== */
+    function toggleDetalhes(id) {
+        var detalhe = document.getElementById('cotacao-detalhe-' + id);
+        var seta    = document.getElementById('seta-' + id);
+
+        if (detalhe.classList.contains('d-none')) {
+            detalhe.classList.remove('d-none');
+            seta.classList.add('expandido');
+        } else {
+            detalhe.classList.add('d-none');
+            seta.classList.remove('expandido');
+        }
+    }
+
+    /* ===================================================================
+       Abrir modal de cotação
+    =================================================================== */
+    function abrirModal(id) {
+        var cotacao = dadosExemplo.find(function(c) { return c.id === id; });
+        if (!cotacao) return;
+
+        cotacao.visualizada = true;
+
+        document.getElementById('modalTitulo').textContent    = 'Cotação ' + cotacao.numero;
+        document.getElementById('modalNumero').textContent    = cotacao.numero;
+        document.getElementById('modalEmpresa').textContent   = cotacao.empresa;
+        document.getElementById('modalValidade').textContent  = formatarData(cotacao.validade);
+        document.getElementById('modalData').textContent      = formatarData(cotacao.data);
+        document.getElementById('modalStatus').textContent    = cotacao.status;
+        document.getElementById('modalTotalItens').textContent = cotacao.itens.length;
+        document.getElementById('modalObservacoes').value     = '';
+
+        var itensBody = document.getElementById('modalItensBody');
+        itensBody.innerHTML = '';
+
+        cotacao.itens.forEach(function(item, idx) {
+            var tr = document.createElement('tr');
+            tr.innerHTML =
+                '<td>' + (idx + 1) + '</td>' +
+                '<td>' + item.produto + '</td>' +
+                '<td>' + item.qtd + '</td>' +
+                '<td>' + item.unidade + '</td>' +
+                '<td>' +
+                    '<div class="modal-preco-controles">' +
+                        '<button class="btn btn-outline-secondary btn-sm" onclick="decrementarPreco(' + id + ',' + item.id + ')">' +
+                            '<i class="fas fa-minus fa-xs"></i>' +
+                        '</button>' +
+                        '<div class="modal-preco-input-wrapper">' +
+                            '<input type="number" class="form-control form-control-sm modal-preco-input"' +
+                                   ' id="preco-' + id + '-' + item.id + '"' +
+                                   ' value="' + item.preco.toFixed(2) + '"' +
+                                   ' step="0.01" min="0"' +
+                                   ' onchange="atualizarPreco(' + id + ',' + item.id + ',this.value)">' +
+                        '</div>' +
+                        '<button class="btn btn-outline-secondary btn-sm" onclick="incrementarPreco(' + id + ',' + item.id + ')">' +
+                            '<i class="fas fa-plus fa-xs"></i>' +
+                        '</button>' +
+                    '</div>' +
+                '</td>' +
+                '<td id="total-' + id + '-' + item.id + '" class="font-weight-bold">' +
+                    formatarMoeda(item.qtd * item.preco) +
+                '</td>' +
+                '<td>' +
+                    '<button class="modal-btn-replicar" onclick="replicarPreco(' + id + ',' + item.id + ')">' +
+                        '<i class="fas fa-copy mr-1"></i> Replicar' +
+                    '</button>' +
+                '</td>';
+            itensBody.appendChild(tr);
+        });
+
+        $('#modalCotacao').modal('show');
+    }
+
+    /* ===================================================================
+       Fechar modal de cotação
+    =================================================================== */
+    function fecharModal() {
+        $('#modalCotacao').modal('hide');
+    }
+
+    /* ===================================================================
+       Controles de preço
+    =================================================================== */
+    var PRICE_INCREMENT_STEP = 0.5;
+
+    function atualizarPreco(cotacaoId, itemId, novoValor) {
+        var cotacao = dadosExemplo.find(function(c) { return c.id === cotacaoId; });
+        if (!cotacao) return;
+        var item = cotacao.itens.find(function(i) { return i.id === itemId; });
+        if (!item) return;
+        item.preco = parseFloat(novoValor) || 0;
+        document.getElementById('total-' + cotacaoId + '-' + itemId).textContent = formatarMoeda(item.qtd * item.preco);
+    }
+
+    function incrementarPreco(cotacaoId, itemId) {
+        var input     = document.getElementById('preco-' + cotacaoId + '-' + itemId);
+        var novoValor = (parseFloat(input.value) || 0) + PRICE_INCREMENT_STEP;
+        input.value   = novoValor.toFixed(2);
+        atualizarPreco(cotacaoId, itemId, novoValor);
+    }
+
+    function decrementarPreco(cotacaoId, itemId) {
+        var input     = document.getElementById('preco-' + cotacaoId + '-' + itemId);
+        var novoValor = Math.max(0, (parseFloat(input.value) || 0) - PRICE_INCREMENT_STEP);
+        input.value   = novoValor.toFixed(2);
+        atualizarPreco(cotacaoId, itemId, novoValor);
+    }
+
+    function replicarPreco(cotacaoId, itemId) {
+        var cotacao = dadosExemplo.find(function(c) { return c.id === cotacaoId; });
+        if (!cotacao) return;
+        var item = cotacao.itens.find(function(i) { return i.id === itemId; });
+        if (!item) return;
+
+        cotacao.itens.forEach(function(i) {
+            if (i.id !== itemId) {
+                i.preco = item.preco;
+                var inp = document.getElementById('preco-' + cotacaoId + '-' + i.id);
+                if (inp) {
+                    inp.value = item.preco.toFixed(2);
+                    document.getElementById('total-' + cotacaoId + '-' + i.id).textContent = formatarMoeda(i.qtd * i.preco);
+                }
+            }
+        });
+    }
+
+    /* ===================================================================
+       Filtros
+    =================================================================== */
+    function aplicarFiltros() {
+        var numCotacao  = document.getElementById('filtroCotacao').value.toLowerCase();
+        var empresa     = document.getElementById('filtroEmpresa').value.toLowerCase();
+        var dataInicio  = document.getElementById('filtroDataInicio').value;
+        var dataFim     = document.getElementById('filtroDataFim').value;
+
+        var statusFiltros = {
+            'Novo':          document.getElementById('statusNovo').checked,
+            'Em Negociação': document.getElementById('statusNegociacao').checked,
+            'Respondida':    document.getElementById('statusRespondida').checked,
+            'Confirmada':    document.getElementById('statusConfirmada').checked,
+            'Encerrada':     document.getElementById('statusEncerrada').checked,
+            'Perdida':       document.getElementById('statusPerdida').checked
+        };
+
+        cotacoesFiltradas = dadosExemplo.filter(function(c) {
+            if (numCotacao && c.numero.toLowerCase().indexOf(numCotacao) === -1) return false;
+            if (empresa    && c.empresa.toLowerCase().indexOf(empresa)    === -1) return false;
+            if (dataInicio && c.data < dataInicio) return false;
+            if (dataFim    && c.data > dataFim)    return false;
+            if (!statusFiltros[c.status]) return false;
+            return true;
+        });
+
+        popularTabelaCotacoes();
+        $('#cotacaoFiltros').collapse('hide');
+    }
+
+    function limparFiltros() {
+        document.getElementById('filtroCotacao').value    = '';
+        document.getElementById('filtroEmpresa').value    = '';
+        document.getElementById('filtroDataInicio').value = '';
+        document.getElementById('filtroDataFim').value    = '';
+        document.getElementById('statusNovo').checked        = true;
+        document.getElementById('statusNegociacao').checked  = true;
+        document.getElementById('statusRespondida').checked  = true;
+        document.getElementById('statusConfirmada').checked  = true;
+        document.getElementById('statusEncerrada').checked   = false;
+        document.getElementById('statusPerdida').checked     = false;
+        cotacoesFiltradas = dadosExemplo.slice();
+        popularTabelaCotacoes();
+    }
+
+    /* ===================================================================
+       Troca de tab
+    =================================================================== */
+    function mudarTab(el, tab) {
+        document.querySelectorAll('.cotacao-tab').forEach(function(t) { t.classList.remove('ativo'); });
+        el.classList.add('ativo');
+        tabAtual = tab;
+        popularTabelaCotacoes();
+    }
+
+    /* ===================================================================
+       Ações do modal
+    =================================================================== */
+    function salvarRascunho() {
+        alert('Rascunho salvo com sucesso!');
+    }
+
+    function enviarResposta() {
+        alert('Resposta enviada com sucesso!');
+        fecharModal();
+    }
+
+    /* ===================================================================
+       Inicialização
+    =================================================================== */
+    carregarDadosExemplo();
+</script>
+</body>
+</html>
